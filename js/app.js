@@ -22,13 +22,21 @@ let state = {
   wrongBook:{}, // qkey -> true
   favs:{},      // qkey -> true
   list:[], pos:0,
-  answers:{},   // 当前组作答（整组判分用）: qkey -> 答案
-  batchSubmitted:false
+  rounds:{},
+  get answers(){ return currentRound().answers; },
+  get batchSubmitted(){ return !!currentRound().result; }
 };
 
+function groupKey(){
+  return state.mode==="single" ? "single_"+state.bankIndex : state.mode;
+}
+function roundKey(){ return groupKey()+"_"+state.scoring; }
+function currentRound(){
+  return state.rounds[roundKey()] ??= {answers:{}, graded:{}};
+}
 function saveState(){
   const s = {mode:state.mode, chapter:state.chapter, bankIndex:state.bankIndex, scoring:state.scoring,
-    positions:state.positions, allOrder:state.allOrder, records:state.records,
+    rounds:state.rounds, positions:state.positions, allOrder:state.allOrder, records:state.records,
     wrongBook:state.wrongBook, favs:state.favs};
   try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
 }
@@ -49,6 +57,16 @@ function loadState(){
     if(s.records && typeof s.records==="object") state.records = s.records;
     if(s.wrongBook && typeof s.wrongBook==="object") state.wrongBook = s.wrongBook;
     if(s.favs && typeof s.favs==="object") state.favs = s.favs;
+    if(s.rounds) state.rounds = s.rounds;
+    else {
+      QUIZ_BANKS.forEach((bank,i)=>bank.questions.forEach(q=>{
+        const key = "_ans_"+q.k;
+        if(state.positions[key]==null) return;
+        const round = state.rounds["single_"+i+"_instant"] ??= {answers:{}, graded:{}};
+        round.graded[q.k] = state.positions[key];
+        delete state.positions[key];
+      }));
+    }
     const bi = parseInt(s.bankIndex);
     if(bi>=0 && bi<QUIZ_BANKS.length) state.bankIndex = bi;
   }catch(e){}
@@ -137,24 +155,26 @@ function buildList(){
     state.list = bank.questions.map((q,i)=>({bankIdx:state.bankIndex, qIdx:i}));
   }else if(state.mode==="all"){
     const total = QUIZ_BANKS.reduce((s,b)=>s+b.questions.length,0);
-    if(!state.allOrder || state.allOrder.length!==total){
+    const round = currentRound();
+    round.order ??= state.allOrder;
+    if(!round.order || round.order.length!==total){
       const flat=[];
       QUIZ_BANKS.forEach((b,bi)=>b.questions.forEach((q,qi)=>flat.push({bankIdx:bi,qIdx:qi})));
-      state.allOrder = shuffle(flat);
+      round.order = shuffle(flat);
     }
-    state.list = state.allOrder;
+    state.list = round.order;
   }else if(state.mode==="wrong"){
     state.list = Object.keys(state.wrongBook).map(k=>findQuestion(k)).filter(Boolean);
   }else if(state.mode==="fav"){
     state.list = Object.keys(state.favs).map(k=>findQuestion(k)).filter(Boolean);
   }
+  if(state.batchSubmitted && currentRound().list) state.list = currentRound().list;
   // 位置恢复
-  const posKey = state.mode==="single" ? "single_"+state.bankIndex : state.mode;
-  let pos = state.positions[posKey]||0;
+  const posKey = roundKey();
+  let pos = state.positions[posKey] ?? state.positions[groupKey()] ?? 0;
   if(pos >= state.list.length) pos = 0;
   state.pos = pos;
-  state.answers = {};
-  state.batchSubmitted = false;
+
 }
 
 /* ═══════════════ 渲染：模式栏 ═══════════════ */
@@ -191,7 +211,7 @@ function renderQuestion(){
   if(af) af.style.display = "none"; // 翻题后旧选区失效
   const area = document.getElementById("questionArea");
   const nav = document.getElementById("navButtons");
-  document.getElementById("batchResult").classList.remove("show");
+  renderBatchResult();
 
   const item = cur();
   if(!item){
@@ -205,7 +225,6 @@ function renderQuestion(){
   nav.style.display = "flex";
   const q = item.q;
   const bank = QUIZ_BANKS[item.bankIdx];
-  const answered = state.scoring==="instant" ? (state.records[q.k] && state.records[q.k]._last!=null && state.positions["_answered_"+q.k]) : false;
 
   // 元信息行
   let meta = `<span class="q-type ${q.t}">${TYPE_LABEL[q.t]}</span>
@@ -232,8 +251,8 @@ function renderQuestion(){
   area.innerHTML = body;
 
   // 即时判分模式：本题已答过则回显
-  if(state.scoring==="instant" && state.positions["_ans_"+q.k]!=null && state.batchSubmitted===false){
-    const saved = state.positions["_ans_"+q.k];
+  if(state.scoring==="instant" && currentRound().graded[q.k]!=null && state.batchSubmitted===false){
+    const saved = currentRound().graded[q.k];
     if(q.t==="single") gradeSingle(q, saved, true);
     else if(q.t==="judge") renderJudgeFeedback(q, saved, true);
     else if(q.t==="multiple" && Array.isArray(saved)) renderMultiFeedback(q, saved, true);
@@ -247,7 +266,7 @@ function renderQuestion(){
   }
 
   // 整组判分模式：回显已选/已填
-  if(state.scoring==="batch" && state.answers[q.k]!=null){
+  if(state.answers[q.k]!=null && currentRound().graded[q.k]==null){
     const sel = state.answers[q.k];
     if(q.t==="fill" && Array.isArray(sel)){
       document.querySelectorAll(".fill-input").forEach((el,i)=>{ el.value = sel[i] || ""; });
@@ -298,7 +317,7 @@ function renderFill(q){
   for(let i=0;i<n;i++){
     const label = n>1 ? `第${"一二三四五六七八九"[i]||i+1}空` : "答案";
     html += `<div class="fill-row"><span class="fill-label">${label}</span>
-      <input class="fill-input" data-i="${i}" placeholder="输入你的答案${batch?"":"，回车提交"}" autocomplete="off"
+      <input class="fill-input" data-i="${i}" ${state.batchSubmitted?"disabled":""} placeholder="输入你的答案${batch?"":"，回车提交"}" autocomplete="off"
         oninput="fillInputChanged('${q.k}', this)"></div>`;
   }
   html += `</div>`;
@@ -310,16 +329,18 @@ function renderFill(q){
   return html;
 }
 function fillInputChanged(qkey, el){
+  if(state.batchSubmitted) return;
   const arr = Array.isArray(state.answers[qkey]) ? state.answers[qkey] : [];
   arr[parseInt(el.getAttribute("data-i"))] = el.value;
   state.answers[qkey] = arr;
+  saveState();
   if(state.scoring==="batch") updateSubmitBtn();
 }
 function submitFill(){
   const item = cur(); if(!item) return;
   const q = item.q;
   if(q.a==null) return;
-  if(state.positions["_ans_"+q.k]!=null) return;
+  if(currentRound().graded[q.k]!=null) return;
   const user = [...document.querySelectorAll(".fill-input")].map(el=>el.value.trim());
   if(user.every(v=>!v)){ showToast("先填写答案再提交"); return; }
   if(state.scoring==="batch"){ showToast("整组判分模式下统一提交"); return; }
@@ -343,17 +364,18 @@ function onOptClick(qkey, v){
       state.answers[qkey]=v;
       document.querySelectorAll(".opt").forEach(el=>el.classList.toggle("selected", el.getAttribute("data-v")===v));
     }
-    updateSubmitBtn();
+    saveState(); updateSubmitBtn();
     return;
   }
   // 即时判分：已答过就不再响应
-  if(state.positions["_ans_"+q.k]!=null) return;
+  if(currentRound().graded[q.k]!=null) return;
   if(q.t==="multiple"){
     // 多选只切换选中，等确认
     const cur2 = state.answers[qkey]||[];
     const i = cur2.indexOf(v);
     if(i>=0) cur2.splice(i,1); else cur2.push(v);
     state.answers[qkey]=cur2;
+    saveState();
     document.querySelector(`.opt[data-v="${v}"]`).classList.toggle("selected");
     return;
   }
@@ -366,7 +388,7 @@ function confirmMulti(qkey){
   const sel = (state.answers[qkey]||[]).sort().join("");
   if(!sel){ showToast("请先选择选项"); return; }
   if(state.scoring==="batch"){ showToast("整组判分模式下统一提交"); return; }
-  if(state.positions["_ans_"+qkey]!=null) return;
+  if(currentRound().graded[qkey]!=null) return;
   renderMultiFeedback(item.q, sel.split(""), false);
 }
 
@@ -375,7 +397,7 @@ function markAnswered(q, correct, userAns){
   const r = state.records[q.k] || {t:0,c:0};
   r.t++; if(correct) r.c++;
   state.records[q.k]=r;
-  state.positions["_ans_"+q.k]=userAns;
+  currentRound().graded[q.k]=userAns;
   // 错题本：答错进、答对出（含学习通错题，一视同仁）
   if(correct) delete state.wrongBook[q.k];
   else state.wrongBook[q.k]=true;
@@ -535,6 +557,7 @@ function revealFill(q, silent){
 }
 function selfMark(correct){
   const item = cur(); if(!item) return;
+  if(currentRound().graded[item.q.k]!=null || state.batchSubmitted) return;
   markAnswered(item.q, correct, "__revealed__");
   showToast(correct?"已记录：答对":"已加入错题本");
 }
@@ -544,8 +567,8 @@ function updateSubmitBtn(){
   const btn = document.getElementById("btnSubmitAll");
   if(state.scoring!=="batch" || !state.list.length){ btn.style.display="none"; return; }
   btn.style.display = "";
-  const answered = Object.keys(state.answers).filter(k=>{
-    const a=state.answers[k]; return Array.isArray(a)? a.some(x=>x && String(x).trim()) : a!=null;
+  const answered = state.list.filter(({bankIdx,qIdx})=>{
+    const a=state.answers[QUIZ_BANKS[bankIdx].questions[qIdx].k]; return Array.isArray(a)? a.some(x=>x && String(x).trim()) : a!=null;
   }).length;
   const total = state.list.filter(it=>{
     const q=QUIZ_BANKS[it.bankIdx].questions[it.qIdx];
@@ -576,16 +599,23 @@ function submitAll(){
     if(correct) right++;
     markAnsweredSilent(q, correct);
   });
-  state.batchSubmitted = true;
+  currentRound().result = {right,total,skipped};
+  currentRound().list = state.list.slice();
   saveState(); renderStats(); renderWrongList();
-  const res = document.getElementById("batchResult");
-  res.classList.add("show");
+  renderQuestion();
+  document.getElementById("batchResult").scrollIntoView({behavior:"smooth"});
+}
+function renderBatchResult(){
+  const result = currentRound().result;
+  document.getElementById("batchResult").classList.toggle("show", !!result);
+  if(!result) return;
+  const {right,total,skipped} = result;
   const pct = total? Math.round(right/total*100) : 0;
   document.getElementById("batchScore").textContent = total? `${right} / ${total}` : "-";
   document.getElementById("batchDetail").textContent =
     total? `正确率 ${pct}%${skipped?`，另有 ${skipped} 道无答案题未参与判分`:""}`
          : "本组没有可自动判分的题目";
-  res.scrollIntoView({behavior:"smooth"});
+
 }
 function markAnsweredSilent(q, correct){
   const r = state.records[q.k]||{t:0,c:0};
@@ -656,7 +686,7 @@ function toggleFav(qkey){
 
 /* ═══════════════ 导航与模式 ═══════════════ */
 function savePosition(){
-  const posKey = state.mode==="single" ? "single_"+state.bankIndex : state.mode;
+  const posKey = roundKey();
   state.positions[posKey]=state.pos;
   saveState();
 }
@@ -674,10 +704,9 @@ function switchMode(m){
 }
 function setChapter(c){
   state.chapter = c;
-  saveState();
   renderChapterFilter(); renderBankSelect();
   state.bankIndex = parseInt(document.getElementById("bankSelect").value)||0;
-  buildList(); renderAll();
+  buildList(); saveState(); renderAll();
 }
 function onBankChange(){
   state.bankIndex = parseInt(document.getElementById("bankSelect").value)||0;
@@ -687,14 +716,14 @@ function setScoring(s){
   state.scoring = s;
   document.getElementById("scInstant").className = s==="instant"?"active":"";
   document.getElementById("scBatch").className = s==="batch"?"active":"";
-  state.answers = {};
-  saveState(); renderQuestion();
+  buildList(); saveState(); renderQuestion();
 }
 function restartCurrent(){
   showModal("重新开始", "将回到本题库第一题，答题记录保留。", ()=>{
+    delete state.rounds[roundKey()];
     state.pos = 0; savePosition();
     if(state.mode==="all"){ state.allOrder=null; }
-    buildList(); renderAll();
+    buildList(); saveState(); renderAll();
   });
 }
 
@@ -710,12 +739,15 @@ function closeModal(){ document.getElementById("modalOverlay").classList.remove(
 function confirmReset(kind){
   if(kind==="progress"){
     showModal("重置全部进度", "将清空所有答题记录、各题库正确率和位置，错题本与收藏保留。确定吗？", ()=>{
-      state.records = {}; state.positions = {};
+      state.records = {}; state.positions = {}; state.rounds = {}; buildList();
       saveState(); renderAll(); showToast("进度已重置");
     });
   }else{
     showModal("清空错题本", "将清空错题本（含学习通错题标记），确定吗？", ()=>{
       state.wrongBook = {};
+      delete state.rounds.wrong_batch;
+      delete state.rounds.wrong_instant;
+      if(state.mode==="wrong") buildList();
       saveState(); renderAll(); showToast("错题本已清空");
     });
   }
@@ -1190,6 +1222,7 @@ function renderAll(){
 
 function init(){
   loadState();
+  renderBankSelect();
   buildList();
   ["navSingle","navAll","navWrong","navFav"].forEach(id=>{
     const m = id.replace("nav","").toLowerCase();

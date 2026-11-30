@@ -333,9 +333,9 @@ if (!/^1 \//.test(favProg)) problems.push(`收藏夹应有 1 题，实际 ${favP
 // 13. 判分正确性全量回归：160 题逐题喂「标准答案」，必须判为正确
 //     这能抓出题库数据与判分逻辑之间的任何不一致（答案格式、对/错字面量、多选拼接等）
 //     先清掉「已作答」锁，否则第 12 节故意答错的那题会被锁住、无法重新判分
-window.eval(`Object.keys(state.positions)
-  .filter(k => k.startsWith("_ans_") || k.startsWith("_answered_"))
-  .forEach(k => delete state.positions[k])`);
+window.jumpTo(firstK);
+window.restartCurrent();
+$("#modalConfirmBtn").click();
 const allQ = JSON.parse(window.eval(
   "JSON.stringify(QUIZ_BANKS.flatMap(b=>b.questions.map(q=>({k:q.k,t:q.t,a:q.a}))))"));
 let okCnt = 0;
@@ -362,6 +362,60 @@ if (badGrade.length) {
 }
 if (okCnt + badGrade.length !== 160) problems.push(`判分覆盖 ${okCnt + badGrade.length} 题，应为 160`);
 
+
+// 从独立页面载入旧存档，再通过真实控件验证新存档的跨刷新行为。
+async function openQuiz(save) {
+  const page = await JSDOM.fromURL(URL_BASE, {
+    runScripts:"dangerously", resources:"usable", pretendToBeVisual:true,
+    beforeParse(w) {
+      w.localStorage.setItem("dpy_quiz_v1", JSON.stringify(save));
+      w.HTMLElement.prototype.scrollIntoView = () => {};
+    }
+  });
+  await new Promise(resolve => page.window.document.readyState==="complete" ?
+    resolve() : page.window.addEventListener("load", resolve, {once:true}));
+  return page.window;
+}
+const legacy = {chapter:"exp", bankIndex:0, positions:{["_ans_"+firstK]:wrongPick},
+  records:{[firstK]:{t:1,c:0}}, wrongBook:{[firstK]:true}};
+let quiz = await openQuiz(legacy);
+const el = id => quiz.document.getElementById(id);
+const clickOption = value => quiz.document.querySelector('.opt[data-v="'+value+'"]').click();
+async function reloadQuiz(){
+  const saved = JSON.parse(quiz.localStorage.getItem("dpy_quiz_v1"));
+  quiz.close();
+  quiz = await openQuiz(saved);
+}
+if(!quiz.eval("cur().bankIdx===state.bankIndex")) problems.push("旧章节存档恢复错位");
+quiz.setChapter("vib");
+quiz.setChapter("exp");
+await reloadQuiz();
+if(!quiz.eval("cur().bankIdx===state.bankIndex && state.chapter==='exp'")) problems.push("刷新后章节错位");
+quiz.jumpTo(firstK);
+if(!el("feedback").classList.contains("show")) problems.push("旧作答丢失");
+quiz.switchMode("wrong");
+clickOption(curQ.a);
+if(el("statWrongCount").textContent!=="0" || el("statTotal").textContent!=="2") problems.push("错题重做失败");
+quiz.jumpTo(firstK);
+quiz.setScoring("batch");
+clickOption(curQ.a);
+quiz.goNext();
+await reloadQuiz();
+quiz.goPrev();
+if(!quiz.document.querySelector(".opt.selected") || !el("btnSubmitAll").textContent.includes("已答 1 题")) problems.push("刷新后草稿丢失");
+el("btnSubmitAll").click();
+const score = el("batchScore").textContent, attempts = el("statTotal").textContent;
+quiz.setScoring("instant");
+quiz.setScoring("batch");
+await reloadQuiz();
+el("btnSubmitAll").click();
+if(!el("btnSubmitAll").disabled || !el("batchResult").classList.contains("show") ||
+   el("batchScore").textContent!==score || el("statTotal").textContent!==attempts) problems.push("已交卷成绩恢复失败");
+quiz.restartCurrent();
+el("modalConfirmBtn").click();
+if(el("btnSubmitAll").disabled || !el("btnSubmitAll").textContent.includes("已答 0 题") ||
+   el("statTotal").textContent!==attempts) problems.push("重新开始未正确保留历史统计");
+quiz.close();
 
 console.log("── 浏览器级自检（jsdom）──");
 notes.forEach((n) => console.log("  · " + n));
