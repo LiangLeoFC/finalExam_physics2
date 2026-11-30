@@ -6,3 +6,7 @@ node_modules/
 
 tools/.ai_password.local
 
+
+# 交接文档只留本机，不推到公开仓库
+交接文档*.md
+
