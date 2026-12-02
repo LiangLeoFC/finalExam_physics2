@@ -68,13 +68,14 @@
       <div id="bankStats"></div>
     </div>
     <div class="card">
-      <h3>错题本</h3>
+      <h3>本站错题本</h3>
+      <p>收录你在本站答错过的题，重做答对后仍可复习。</p>
       <div id="wrongList"><p style="font-size:13px;color:var(--text-sub);">暂无错题</p></div>
     </div>
     <div class="card">
       <h3>设置</h3>
       <button class="settings-btn" onclick="confirmReset('progress')">重置全部进度</button>
-      <button class="settings-btn danger" onclick="confirmReset('wrong')">清空错题本</button>
+      <button class="settings-btn danger" onclick="confirmReset('wrong')">重置本站错题本</button>
     </div>
     <div class="card notice-card">
       <p>⚠️ <strong>数据提示</strong>：答题进度、错题本、收藏存储在浏览器本地（localStorage），不上传服务器。清除浏览器缓存、无痕模式、更换浏览器/电脑会导致数据丢失。</p>
@@ -129,6 +130,7 @@
   <div class="modal-box">
     <h3 id="modalTitle"></h3>
     <p id="modalMsg"></p>
+    <input id="resetText" aria-label="输入重置以确认" autocomplete="off" hidden>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="closeModal()">取消</button>
       <button class="btn-danger" id="modalConfirmBtn">确认</button>

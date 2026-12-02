@@ -377,7 +377,7 @@ async function openQuiz(save) {
   return page.window;
 }
 const legacy = {chapter:"exp", bankIndex:0, positions:{["_ans_"+firstK]:wrongPick},
-  records:{[firstK]:{t:1,c:0}}, wrongBook:{[firstK]:true}};
+  records:{[firstK]:{t:1,c:0}}, wrongBook:{[firstK]:true,"2.10#2":true}};
 let quiz = await openQuiz(legacy);
 const el = id => quiz.document.getElementById(id);
 const clickOption = value => quiz.document.querySelector('.opt[data-v="'+value+'"]').click();
@@ -395,7 +395,7 @@ quiz.jumpTo(firstK);
 if(!el("feedback").classList.contains("show")) problems.push("旧作答丢失");
 quiz.switchMode("wrong");
 clickOption(curQ.a);
-if(el("statWrongCount").textContent!=="0" || el("statTotal").textContent!=="2") problems.push("错题重做失败");
+if(el("statWrongCount").textContent!=="1" || el("statTotal").textContent!=="2") problems.push("错题重做失败");
 quiz.jumpTo(firstK);
 quiz.setScoring("batch");
 clickOption(curQ.a);
@@ -415,6 +415,19 @@ quiz.restartCurrent();
 el("modalConfirmBtn").click();
 if(el("btnSubmitAll").disabled || !el("btnSubmitAll").textContent.includes("已答 0 题") ||
    el("statTotal").textContent!==attempts) problems.push("重新开始未正确保留历史统计");
+if(el("statWrongCount").textContent!=="1") problems.push("未答题被加入错题本");
+quiz.confirmReset("wrong");
+el("modalConfirmBtn").click();
+el("modalConfirmBtn").click();
+quiz.closeModal();
+if(el("statWrongCount").textContent!=="1") problems.push("未完成确认就清空了错题");
+quiz.confirmReset("wrong");
+el("modalConfirmBtn").click();
+el("resetText").value="重置";
+el("resetText").dispatchEvent(new quiz.Event("input"));
+el("modalConfirmBtn").click();
+await reloadQuiz();
+if(el("statWrongCount").textContent!=="0" || el("statTotal").textContent!==attempts) problems.push("错题重置后存档错误");
 quiz.close();
 
 console.log("── 浏览器级自检（jsdom）──");

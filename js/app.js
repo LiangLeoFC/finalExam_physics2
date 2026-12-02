@@ -37,17 +37,13 @@ function currentRound(){
 function saveState(){
   const s = {mode:state.mode, chapter:state.chapter, bankIndex:state.bankIndex, scoring:state.scoring,
     rounds:state.rounds, positions:state.positions, allOrder:state.allOrder, records:state.records,
-    wrongBook:state.wrongBook, favs:state.favs};
+    wrongBookVersion:2, wrongBook:state.wrongBook, favs:state.favs};
   try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
 }
 function loadState(){
   try{
     const raw = localStorage.getItem(LS_KEY);
-    if(!raw){
-      // 首次运行：把学习通上答错的题种进错题本
-      QUIZ_BANKS.forEach(b=>b.questions.forEach(q=>{ if(q.wrong) state.wrongBook[q.k]=true; }));
-      return;
-    }
+    if(!raw) return;
     const s = JSON.parse(raw);
     if(["single","all","wrong","fav"].includes(s.mode)) state.mode = s.mode;
     if(typeof s.chapter === "string") state.chapter = s.chapter;
@@ -66,6 +62,12 @@ function loadState(){
         round.graded[q.k] = state.positions[key];
         delete state.positions[key];
       }));
+    }
+    if(s.wrongBookVersion!==2){
+      state.wrongBook = Object.fromEntries(Object.entries(state.records)
+        .filter(([,record])=>record.t>record.c).map(([key])=>[key,true]));
+      delete state.rounds.wrong_batch;
+      delete state.rounds.wrong_instant;
     }
     const bi = parseInt(s.bankIndex);
     if(bi>=0 && bi<QUIZ_BANKS.length) state.bankIndex = bi;
@@ -229,7 +231,6 @@ function renderQuestion(){
   // 元信息行
   let meta = `<span class="q-type ${q.t}">${TYPE_LABEL[q.t]}</span>
     <span class="q-bankname">${bank.section} ${escapeHtml(bank.name)}</span>`;
-  if(q.wrong) meta += `<span class="q-orig-wrong">学习通错题</span>`;
   meta += `<button class="q-ask" onclick="aiAskCurrent()">✨ 问AI</button>`;
   meta += `<button class="q-fav ${state.favs[q.k]?"on":""}" onclick="toggleFav('${q.k}')" title="收藏">${state.favs[q.k]?"★":"☆"}</button>`;
 
@@ -393,14 +394,8 @@ function confirmMulti(qkey){
 }
 
 function markAnswered(q, correct, userAns){
-  // 记录
-  const r = state.records[q.k] || {t:0,c:0};
-  r.t++; if(correct) r.c++;
-  state.records[q.k]=r;
+  markAnsweredSilent(q, correct, true);
   currentRound().graded[q.k]=userAns;
-  // 错题本：答错进、答对出（含学习通错题，一视同仁）
-  if(correct) delete state.wrongBook[q.k];
-  else state.wrongBook[q.k]=true;
   saveState(); renderStats(); renderWrongList();
 }
 
@@ -597,7 +592,7 @@ function submitAll(){
       correct = userPicked!=null && userPicked===rightAns;
     }
     if(correct) right++;
-    markAnsweredSilent(q, correct);
+    markAnsweredSilent(q, correct, Array.isArray(ans) ? ans.some(v=>String(v ?? "").trim()) : ans!=null && ans!=="");
   });
   currentRound().result = {right,total,skipped};
   currentRound().list = state.list.slice();
@@ -617,12 +612,11 @@ function renderBatchResult(){
          : "本组没有可自动判分的题目";
 
 }
-function markAnsweredSilent(q, correct){
+function markAnsweredSilent(q, correct, attempted){
   const r = state.records[q.k]||{t:0,c:0};
   r.t++; if(correct) r.c++;
   state.records[q.k]=r;
-  if(correct) delete state.wrongBook[q.k];
-  else state.wrongBook[q.k]=true;
+  if(attempted && !correct) state.wrongBook[q.k]=true;
 }
 
 /* ═══════════════ 统计与错题本 ═══════════════ */
@@ -659,8 +653,7 @@ function renderWrongList(){
     const f = findQuestion(k); if(!f) return "";
     const bank = QUIZ_BANKS[f.bankIdx];
     const stemText = f.q.s.replace(/!\[\]\([^)]+\)/g,"[图]").slice(0,26);
-    const tag = f.q.wrong ? `<span class="wi-tag">学习通</span>` : "";
-    return `<button class="wrong-item" onclick="jumpTo('${k}')">${tag}${bank.section} · ${escapeHtml(stemText)}…</button>`;
+    return `<button class="wrong-item" onclick="jumpTo('${k}')">${bank.section} · ${escapeHtml(stemText)}…</button>`;
   }).join("");
 }
 function jumpTo(qkey){
@@ -728,11 +721,16 @@ function restartCurrent(){
 }
 
 /* ═══════════════ 弹窗 ═══════════════ */
-function showModal(title, msg, onConfirm){
+function showModal(title, msg, onConfirm, requireResetText=false){
   document.getElementById("modalTitle").textContent = title;
   document.getElementById("modalMsg").textContent = msg;
   const btn = document.getElementById("modalConfirmBtn");
-  btn.onclick = ()=>{ closeModal(); onConfirm(); };
+  const input = document.getElementById("resetText");
+  input.hidden = !requireResetText;
+  input.value = "";
+  btn.disabled = requireResetText;
+  input.oninput = ()=>{ btn.disabled = input.value.trim()!=="重置"; };
+  btn.onclick = ()=>{ if(!btn.disabled){ closeModal(); onConfirm(); } };
   document.getElementById("modalOverlay").classList.add("show");
 }
 function closeModal(){ document.getElementById("modalOverlay").classList.remove("show"); }
@@ -743,12 +741,15 @@ function confirmReset(kind){
       saveState(); renderAll(); showToast("进度已重置");
     });
   }else{
-    showModal("清空错题本", "将清空错题本（含学习通错题标记），确定吗？", ()=>{
-      state.wrongBook = {};
-      delete state.rounds.wrong_batch;
-      delete state.rounds.wrong_instant;
-      if(state.mode==="wrong") buildList();
-      saveState(); renderAll(); showToast("错题本已清空");
+    showModal("重置错题本（1/2）", `将清空本站记录的 ${Object.keys(state.wrongBook).length} 道历史错题。答题统计和收藏会保留。继续吗？`, ()=>{
+      showModal("最后确认（2/2）", "请输入“重置”并确认。清空后会重新记录今后答错的题。", ()=>{
+        state.wrongBook = {};
+        delete state.rounds.wrong_batch;
+        delete state.rounds.wrong_instant;
+        for(const key of ["wrong","wrong_instant","wrong_batch"]) delete state.positions[key];
+        if(state.mode==="wrong") buildList();
+        saveState(); renderAll(); showToast("错题本已清空");
+      }, true);
     });
   }
 }
