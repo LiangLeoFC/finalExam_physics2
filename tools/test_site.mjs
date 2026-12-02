@@ -416,6 +416,7 @@ el("modalConfirmBtn").click();
 if(el("btnSubmitAll").disabled || !el("btnSubmitAll").textContent.includes("已答 0 题") ||
    el("statTotal").textContent!==attempts) problems.push("重新开始未正确保留历史统计");
 if(el("statWrongCount").textContent!=="1") problems.push("未答题被加入错题本");
+clickOption(curQ.a);
 quiz.confirmReset("wrong");
 el("modalConfirmBtn").click();
 el("modalConfirmBtn").click();
@@ -428,6 +429,12 @@ el("resetText").dispatchEvent(new quiz.Event("input"));
 el("modalConfirmBtn").click();
 await reloadQuiz();
 if(el("statWrongCount").textContent!=="0" || el("statTotal").textContent!==attempts) problems.push("错题重置后存档错误");
+if(!el("btnSubmitAll").textContent.includes("已答 0 题")) problems.push("重置未清空整组草稿");
+quiz.setScoring("instant");
+quiz.jumpTo(firstK);
+if(el("feedback").classList.contains("show")) problems.push("重置后仍显示旧答案");
+clickOption(curQ.a);
+if(Number(el("statTotal").textContent)!==Number(attempts)+1) problems.push("重置后无法重新作答");
 quiz.close();
 
 console.log("── 浏览器级自检（jsdom）──");

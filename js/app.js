@@ -741,14 +741,13 @@ function confirmReset(kind){
       saveState(); renderAll(); showToast("进度已重置");
     });
   }else{
-    showModal("重置错题本（1/2）", `将清空本站记录的 ${Object.keys(state.wrongBook).length} 道历史错题。答题统计和收藏会保留。继续吗？`, ()=>{
+    showModal("重置错题本（1/2）", `将清空本站记录的 ${Object.keys(state.wrongBook).length} 道历史错题，并将所有练习恢复为未作答，包括已交卷的整组练习。答题统计和收藏会保留。继续吗？`, ()=>{
       showModal("最后确认（2/2）", "请输入“重置”并确认。清空后会重新记录今后答错的题。", ()=>{
         state.wrongBook = {};
-        delete state.rounds.wrong_batch;
-        delete state.rounds.wrong_instant;
-        for(const key of ["wrong","wrong_instant","wrong_batch"]) delete state.positions[key];
-        if(state.mode==="wrong") buildList();
-        saveState(); renderAll(); showToast("错题本已清空");
+        state.rounds = {};
+        state.positions = {};
+        buildList();
+        saveState(); renderAll(); showToast("已清空错题本，所有练习均可重新作答");
       }, true);
     });
   }
