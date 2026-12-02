@@ -42,7 +42,7 @@ const $$ = (sel) => [...window.document.querySelectorAll(sel)];
 // 1. 题库下拉
 const opts = $$("#bankSelect option");
 notes.push(`题库下拉 ${opts.length} 项`);
-if (opts.length !== 13) problems.push(`题库下拉应为 13 项，实际 ${opts.length}`);
+if (opts.length !== 44) problems.push(`题库下拉应为 44 项，实际 ${opts.length}`);
 
 // 2. 当前题渲染
 const stem = $(".q-stem");
@@ -73,7 +73,7 @@ const expOpts = $$("#bankSelect option").length;
 notes.push(`切到「物理实验」后题库 ${expOpts} 项`);
 if (expOpts !== 5) problems.push(`物理实验应有 5 个测验，实际 ${expOpts}`);
 
-// 7. 切回全部 + 跳到最后一章最后一题，确认 160 题都能翻到
+// 7. 切回全部 + 跳到最后一章最后一题，确认 331 题都能翻到
 window.setChapter("all");
 await new Promise((r) => setTimeout(r, 100));
 const totalQ = $$("#bankSelect option").length;
@@ -237,7 +237,7 @@ window.aiLock();
 const img = $(".qimg");
 if (img) notes.push(`配图示例: ${img.getAttribute("src")}`);
 
-// 11. 全量遍历：13 个测验逐题渲染一遍，确认每题都能出题干（数据里有坏字符/坏 HTML 会在这里炸）
+// 11. 全量遍历：44 个测验逐题渲染一遍，确认每题都能出题干（数据里有坏字符/坏 HTML 会在这里炸）
 window.setChapter("all");
 await new Promise((r) => setTimeout(r, 100));
 let rendered = 0, empty = 0, threw = 0, imgOnly = 0;
@@ -264,7 +264,7 @@ for (const opt of $$("#bankSelect option")) {
   }
 }
 notes.push(`全量遍历渲染 ${rendered} 题（纯图片题干 ${imgOnly}，空题干 ${empty}，抛异常 ${threw}）`);
-if (rendered !== 160) problems.push(`应遍历 160 题，实际 ${rendered}`);
+if (rendered !== 331) problems.push(`应遍历 331 题，实际 ${rendered}`);
 if (empty) problems.push(`有 ${empty} 道题既无文字也无图片`);
 if (threw) problems.push(`有 ${threw} 道题渲染抛异常`);
 
@@ -309,12 +309,12 @@ const favBtn = $(".q-fav");
 notes.push(`收藏按钮状态: ${favBtn ? favBtn.className : "(无)"}`);
 if (!favBtn || !favBtn.classList.contains("on")) problems.push("收藏后按钮没有变成已收藏");
 
-// 乱序模式（全部 160 题）
+// 乱序模式（全部 331 题）
 window.switchMode("all");
 await new Promise((r) => setTimeout(r, 100));
 const progress = $("#navProgress").textContent.replace(/\s+/g, " ");
 notes.push(`乱序模式进度: ${progress}`);
-if (!/\/ 160/.test(progress)) problems.push(`乱序模式题数不对: ${progress}`);
+if (!/\/ 331/.test(progress)) problems.push(`乱序模式题数不对: ${progress}`);
 
 // 错题模式应能定位到刚答错的那题
 window.switchMode("wrong");
@@ -330,7 +330,7 @@ const favProg = $("#navProgress").textContent.replace(/\s+/g, " ");
 notes.push(`收藏夹进度: ${favProg}`);
 if (!/^1 \//.test(favProg)) problems.push(`收藏夹应有 1 题，实际 ${favProg}`);
 
-// 13. 判分正确性全量回归：160 题逐题喂「标准答案」，必须判为正确
+// 13. 判分正确性全量回归：331 题逐题喂「标准答案」，必须判为正确
 //     这能抓出题库数据与判分逻辑之间的任何不一致（答案格式、对/错字面量、多选拼接等）
 //     先清掉「已作答」锁，否则第 12 节故意答错的那题会被锁住、无法重新判分
 window.jumpTo(firstK);
@@ -360,7 +360,7 @@ if (badGrade.length) {
   problems.push(`有 ${badGrade.length} 题喂标准答案却判错`);
   badGrade.slice(0, 5).forEach((x) => notes.push("  ✗ " + x));
 }
-if (okCnt + badGrade.length !== 160) problems.push(`判分覆盖 ${okCnt + badGrade.length} 题，应为 160`);
+if (okCnt + badGrade.length !== 331) problems.push(`判分覆盖 ${okCnt + badGrade.length} 题，应为 331`);
 
 
 // 从独立页面载入旧存档，再通过真实控件验证新存档的跨刷新行为。

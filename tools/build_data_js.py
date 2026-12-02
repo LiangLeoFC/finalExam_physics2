@@ -73,6 +73,8 @@ def main():
             "questions": qs,
         })
 
+    tasks = json.loads(SRC.with_name("task_banks.json").read_text(encoding="utf-8"))
+    banks.extend(tasks)
     payload = json.dumps(banks, ensure_ascii=False, separators=(",", ":"))
     header = (
         "// 由 tools/build_data_js.py 从 chaoxing_phys 导出的题库自动生成，不要手改\n"
@@ -82,7 +84,7 @@ def main():
     OUT.write_text(header + "const QUIZ_BANKS = " + payload + ";\n", encoding="utf-8")
 
     n_q = sum(len(b["questions"]) for b in banks)
-    n_wrong = sum(1 for b in banks for q in b["questions"] if q["wrong"])
+    n_wrong = sum(1 for b in banks for q in b["questions"] if q.get("wrong"))
     n_an = sum(1 for b in banks for q in b["questions"] if q.get("an"))
     print(f"写出 {OUT}  {OUT.stat().st_size} 字节")
     print(f"  {len(banks)} 个测验 / {n_q} 题；学习通答错 {n_wrong} 题；带解析 {n_an} 题")

@@ -5,7 +5,7 @@
 // an: 解析（学习通页面带的解析，大学物理有 43 题带）
 
 const CHAPTERS = {
-  vib: "第9章 振动", wave: "第10章 波动", gas: "气体动理论",
+  vib: "第9章 振动", wave: "第10章 波动", optics: "第11章 光学", gas: "气体动理论",
   quantum: "量子物理", rel: "狭义相对论", thermo: "热力学", exp: "物理实验"
 };
 const TYPE_LABEL = {single:"单选", multiple:"多选", judge:"判断", fill:"填空"};
@@ -952,7 +952,7 @@ function aiRenderWelcome(){
   const lockTip = aiIsUnlocked() ? "" :
     `<div class="ai-chip" onclick="aiToggleSettings()">🔒 先输入使用密码解锁 AI</div>`;
   box.innerHTML = `<div class="ai-welcome">
-    我读过这里全部 160 道题库（13 个测验），可以讲题、出类似题、总结考点。<br>
+    我可以结合当前题库的题目和解析，讲题、出类似题、总结考点。<br>
     💡 小技巧：在题目里<b>用鼠标划选</b>内容，点「✨ 问 AI」即可针对选中部分提问。<br>
     💡 公式我会用 $LaTeX$ 写，站内已内置 KaTeX，能正常显示。<br>
     对话不保存，刷新即清空。
